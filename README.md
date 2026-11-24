@@ -124,7 +124,8 @@ curl -fsSL https://raw.githubusercontent.com/lucasvtiradentes/sleepless/main/scr
 - macOS ignores `caffeinate` on lid close; only the system `SleepDisabled` flag stops it, set with `pmset -a disablesleep 1`.
 - That needs root, so the first time you turn it on, Sleepless installs `/etc/sudoers.d/sleepless`, which allows only `pmset -a disablesleep 0` and `1` without a password.
 - The icon always reads the real flag, so it stays right if something else changes it.
-- It runs as a login agent from `~/Library/Application Support/sleepless`, and logs every lid change to `~/Library/Logs/dev.lucasvtiradentes.sleepless.out.log`. Open at login in Settings runs `launchctl enable` or `disable` on that agent, and updates keep the choice.
+- It installs as `/Applications/Sleepless.app` and runs as a login agent, and logs every lid change to `~/Library/Logs/dev.lucasvtiradentes.sleepless.out.log`. Open at login in Settings runs `launchctl enable` or `disable` on that agent, and updates keep the choice.
+- The app bundle gives it a bundle id, which menu bar managers such as Hidden Bar need to keep its icon visible.
 - Quit other lid sleep tools, such as Amphetamine or Clamshell, so they do not reset the flag.
 
 </div>
@@ -141,7 +142,7 @@ curl -fsSL https://raw.githubusercontent.com/lucasvtiradentes/sleepless/main/scr
 
 <div align="left">
 
-Sleepless is not signed with a paid Apple Developer ID. A file downloaded in a browser gets a quarantine flag, and macOS blocks unsigned apps that have it. The installer downloads the release with `curl`, checks its SHA-256 and signs it locally, so macOS runs it without warnings. You can also build it yourself with `make install`.
+Sleepless is not signed with a paid Apple Developer ID. A file downloaded in a browser gets a quarantine flag, and macOS blocks unsigned apps that have it. The installer downloads the release with `curl`, checks its SHA-256, wraps it in an app bundle and signs it locally, so macOS runs it without warnings. You can also build it yourself with `make install`.
 
 </div>
 
