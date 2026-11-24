@@ -17,6 +17,7 @@ stop_agent() {
 
 remove_files() {
   rm -f "$HOME/Library/LaunchAgents/$APP_LABEL.plist"
+  rm -rf "/Applications/Sleepless.app"
   rm -rf "$HOME/Library/Application Support/$APP_NAME"
 }
 

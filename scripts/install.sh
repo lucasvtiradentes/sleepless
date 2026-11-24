@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs Sleepless and starts it at login.
+# Installs Sleepless as /Applications/Sleepless.app and starts it at login.
 #   curl -fsSL https://raw.githubusercontent.com/lucasvtiradentes/sleepless/main/scripts/install.sh | bash
 #   scripts/install.sh --from-source       build from this checkout instead of downloading
 #   SLEEPLESS_VERSION=v0.1.0 ... | bash    pin a release instead of the latest one
@@ -9,6 +9,8 @@ set -euo pipefail
 APP_NAME="sleepless"
 APP_LABEL="dev.lucasvtiradentes.sleepless"
 REPO="lucasvtiradentes/sleepless"
+APP_BUNDLE="Sleepless.app"
+APPS_DIR="/Applications"
 ASSET="sleepless-macos-universal.tar.gz"
 
 fail() {
@@ -64,21 +66,60 @@ download_release() {
   tar -xzf "$work_dir/$ASSET" -C "$output"
 }
 
-install_binary() {
+# A bundle with a bundle id, instead of a bare binary: macOS 27 only lets menu bar managers such as
+# Hidden Bar keep an icon visible when it belongs to an app with a bundle id in /Applications.
+make_bundle() {
   local source_dir="$1"
-  local target_bin="$2"
-  local source_bin="$source_dir/$APP_NAME"
+  local bundle="$2"
+  local version short
 
-  mkdir -p "$(dirname "$target_bin")"
-  # A new file instead of writing over the old one: macOS caches the signature per file, and
-  # overwriting a signed binary in place can get the next launch killed.
-  cp "$source_bin" "$target_bin.new"
-  chmod +x "$target_bin.new"
+  version="$(cat "$source_dir/VERSION")"
+  # Info.plist versions have no "v"; the app adds it back to compare with release tags.
+  short="${version#v}"
+  mkdir -p "$bundle/Contents/MacOS"
+  cp "$source_dir/$APP_NAME" "$bundle/Contents/MacOS/$APP_NAME"
+  chmod +x "$bundle/Contents/MacOS/$APP_NAME"
+  cat > "$bundle/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>$APP_LABEL</string>
+  <key>CFBundleName</key>
+  <string>Sleepless</string>
+  <key>CFBundleExecutable</key>
+  <string>$APP_NAME</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$(xml_escape "$short")</string>
+  <key>CFBundleVersion</key>
+  <string>$(xml_escape "$short")</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>LSUIElement</key>
+  <true/>
+</dict>
+</plist>
+PLIST
   # curl does not set the quarantine flag, so Gatekeeper lets an ad hoc signature run without
   # a paid Developer ID; a browser download would be quarantined and blocked.
-  codesign --force --sign - --identifier "$APP_LABEL" "$target_bin.new"
-  cp "$source_dir/VERSION" "$(dirname "$target_bin")/VERSION"
-  mv -f "$target_bin.new" "$target_bin"
+  codesign --force --sign - "$bundle"
+}
+
+install_bundle() {
+  local bundle="$1"
+  local target_app="$2"
+
+  # A new copy renamed into place instead of writing over the old one: macOS caches the signature
+  # per file, and overwriting a signed binary in place can get the next launch killed. The running
+  # old app keeps its already open executable when its bundle is deleted.
+  rm -rf "$target_app.new" "$target_app.old"
+  ditto "$bundle" "$target_app.new"
+  [ ! -e "$target_app" ] || mv "$target_app" "$target_app.old"
+  mv "$target_app.new" "$target_app"
+  rm -rf "$target_app.old"
 }
 
 # The new app deletes the handoff marker at launch; if it never does, it is crashing, and the old
@@ -152,6 +193,16 @@ stop_running_app() {
   done
 }
 
+# Older installs ran a bare binary, whose preferences live in a domain named after the binary.
+migrate_settings() {
+  # import replaces the whole domain, and the old one still reads as {} after its delete,
+  # so migrate only into a domain the app has not created yet.
+  ! defaults read "$APP_LABEL" >/dev/null 2>&1 || return 0
+  defaults read "$APP_NAME" >/dev/null 2>&1 || return 0
+  defaults export "$APP_NAME" - | defaults import "$APP_LABEL" -
+  defaults delete "$APP_NAME"
+}
+
 # If the new app cannot start, nothing watches battery and heat, so let the Mac sleep again.
 restore_lid_sleep() {
   local handoff_marker="$1"
@@ -201,7 +252,7 @@ source_dir() {
 
 main() {
   local from_source=false
-  local support_dir target_bin plist_path repo_dir=""
+  local support_dir target_app target_bin plist_path repo_dir=""
   case "${1:-}" in
     --from-source) from_source=true ;;
     "") ;;
@@ -209,30 +260,36 @@ main() {
   esac
 
   check_platform
+  [ -w "$APPS_DIR" ] || fail "Sleepless installs to $APPS_DIR, which this account cannot write; use an admin account."
   [ "$from_source" = false ] || repo_dir="$(source_dir)"
   support_dir="$HOME/Library/Application Support/$APP_NAME"
-  target_bin="$support_dir/bin/$APP_NAME"
+  target_app="$APPS_DIR/$APP_BUNDLE"
+  target_bin="$target_app/Contents/MacOS/$APP_NAME"
   plist_path="$HOME/Library/LaunchAgents/$APP_LABEL.plist"
   HANDOFF_MARKER="$support_dir/handoff"
   WORK_DIR="$(mktemp -d)"
   trap on_exit EXIT
 
-  # Get and swap the binary while the old app still runs, so a failed build or download leaves it guarding.
+  # Get and swap the app while the old one still runs, so a failed build or download leaves it guarding.
+  mkdir -p "$WORK_DIR/new"
   if [ "$from_source" = true ]; then
-    mkdir -p "$WORK_DIR/new"
     build_from_source "$repo_dir" "$WORK_DIR/new"
   else
     download_release "$WORK_DIR" "$WORK_DIR/new"
   fi
-  install_binary "$WORK_DIR/new" "$target_bin"
+  make_bundle "$WORK_DIR/new" "$WORK_DIR/$APP_BUNDLE"
+  install_bundle "$WORK_DIR/$APP_BUNDLE" "$target_app"
 
   SWAP_STATE="started"
   stop_running_app "$HANDOFF_MARKER"
+  migrate_settings
   write_launch_agent "$plist_path" "$target_bin"
   start_launch_agent "$plist_path"
   wait_for_new_app "$HANDOFF_MARKER"
   SWAP_STATE="done"
-  printf "Installed %s %s and started it at login. Click its menu bar icon and choose Keep Awake.\n" "$APP_NAME" "$(cat "$WORK_DIR/new/VERSION")"
+  # The bare binary of older installs; removed only once the app from the bundle is running.
+  rm -rf "${support_dir:?}/bin"
+  printf "Installed %s %s and started it at login. Click its menu bar icon and choose Keep Awake.\n" "$target_app" "$(cat "$WORK_DIR/new/VERSION")"
 }
 
 main "$@"

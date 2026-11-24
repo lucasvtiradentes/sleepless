@@ -18,12 +18,13 @@ enum UpdateError: LocalizedError {
 final class Updater {
     static let repository = "lucasvtiradentes/sleepless"
 
-    /// Written next to the binary by scripts/install.sh: a release tag such as v0.1.0, or "dev".
+    /// A release tag such as v0.1.0, or "dev". scripts/install.sh writes it without the "v" to the
+    /// bundle's Info.plist; `make dev` runs outside a bundle, so it has none.
     static let version: String = {
-        guard let executable = Bundle.main.executableURL else { return "dev" }
-        let file = executable.deletingLastPathComponent().appendingPathComponent("VERSION")
-        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? "dev"
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            short != "dev"
+        else { return "dev" }
+        return "v\(short)"
     }()
 
     static var isLocalBuild: Bool { parse(version) == nil }
@@ -87,7 +88,7 @@ final class Updater {
     }
 
     /// Runs the installer of that exact tag. The LaunchAgent sets AbandonProcessGroup, so launchd
-    /// lets the installer keep running after it stops this app to swap the binary.
+    /// lets the installer keep running after it stops this app to swap the bundle.
     private func install(_ tag: String) {
         let script = "https://raw.githubusercontent.com/\(Self.repository)/\(tag)/scripts/install.sh"
         let process = Process()
@@ -121,7 +122,7 @@ final class Updater {
     private func confirm(_ title: String, _ message: String, button: String?) -> Bool {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        // A bare binary has no app icon, so NSAlert would fall back to a generic folder.
+        // The bundle has no icon file, so NSAlert would fall back to a generic app icon.
         alert.icon = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Sleepless")
         alert.messageText = title
         alert.informativeText = message
