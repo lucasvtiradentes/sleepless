@@ -6,7 +6,7 @@ DIST := dist
 VERSION ?= dev
 .DEFAULT_GOAL := help
 
-.PHONY: help dev build package clean check check-format check-scripts check-fix install uninstall
+.PHONY: help dev build package clean check check-format check-scripts check-fix hooks install uninstall
 
 help:
 	@printf "Commands:\n"
@@ -45,7 +45,10 @@ check-format:
 	$(SWIFT_FORMAT) lint --strict --recursive --parallel $(SWIFT_FORMAT_PATHS)
 
 check-scripts:
-	shellcheck -x scripts/*.sh .github/scripts/*.sh
+	shellcheck -x scripts/*.sh .github/scripts/*.sh .githooks/pre-commit
+
+hooks:
+	git config core.hooksPath .githooks
 
 check-fix:
 	$(SWIFT_FORMAT) format --in-place --recursive --parallel $(SWIFT_FORMAT_PATHS)

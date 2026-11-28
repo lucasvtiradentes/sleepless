@@ -40,7 +40,7 @@ jobs:
       - name: Check format
         run: |
           export PATH="$HOME/swift-format/bin:$PATH"
-          make check
+          make check-format
 
   scripts:
     runs-on: ubuntu-latest
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Check shell scripts
-        run: shellcheck scripts/*.sh .github/scripts/*.sh
+        run: make check-scripts
 
       - name: Check workflows
         run: |
