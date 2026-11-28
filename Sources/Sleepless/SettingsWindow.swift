@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    let updater: Updater
     @AppStorage(AppSettings.displayOffKey) private var displayOff = true
     @AppStorage(AppSettings.muteKey) private var mute = true
     @AppStorage(AppSettings.lockKey) private var lock = true
@@ -32,6 +33,15 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("Updates") {
+                LabeledContent("Version") {
+                    Text(Updater.displayVersion)
+                        .foregroundStyle(.secondary)
+                }
+                Button("Check for Updates") {
+                    updater.checkForUpdates()
+                }
+            }
         }
         .formStyle(.grouped)
         .tint(.blue)
@@ -42,11 +52,16 @@ struct SettingsView: View {
 
 @MainActor
 final class SettingsWindow {
+    private let updater: Updater
     private var window: NSWindow?
+
+    init(updater: Updater) {
+        self.updater = updater
+    }
 
     func show() {
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(updater: updater)))
             window.title = "Sleepless Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

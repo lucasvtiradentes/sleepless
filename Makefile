@@ -6,7 +6,7 @@ DIST := dist
 VERSION ?= dev
 .DEFAULT_GOAL := help
 
-.PHONY: help dev build package clean check check-fix install uninstall
+.PHONY: help dev build package clean check check-format check-scripts check-fix install uninstall
 
 help:
 	@printf "Commands:\n"
@@ -37,9 +37,15 @@ clean:
 	swift package clean
 	rm -rf $(DIST)
 
-check:
+check: check-format check-scripts
+	actionlint
+
+check-format:
 	@test "$$($(SWIFT_FORMAT) --version)" = "$(SWIFT_FORMAT_VERSION)"
 	$(SWIFT_FORMAT) lint --strict --recursive --parallel $(SWIFT_FORMAT_PATHS)
+
+check-scripts:
+	shellcheck -x scripts/*.sh .github/scripts/*.sh
 
 check-fix:
 	$(SWIFT_FORMAT) format --in-place --recursive --parallel $(SWIFT_FORMAT_PATHS)

@@ -15,8 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastMessage: String?
     private var lidMonitor: LidMonitor?
     private let lidActions = LidActions()
-    private let settingsWindow = SettingsWindow()
     private let updater = Updater()
+    private lazy var settingsWindow = SettingsWindow(updater: updater)
 
     private var wantsAwake: Bool {
         get { AppSettings.wantsAwake }
@@ -81,22 +81,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        let tabStop = rightTabStop(for: ["Keep Awake", "Settings", "Quit"])
         // Kept short on purpose: the icon and the trailing checkmark already show the state.
         let toggle = NSMenuItem(title: "", action: #selector(toggleAwake), keyEquivalent: "")
         toggle.target = self
-        toggle.attributedTitle = toggleTitle(awake: SleepControl.isSleepDisabled())
+        toggle.attributedTitle = toggleTitle(awake: SleepControl.isSleepDisabled(), tabStop: tabStop)
         menu.addItem(toggle)
         if let lastMessage {
             let message = NSMenuItem(title: lastMessage, action: nil, keyEquivalent: "")
             message.isEnabled = false
             menu.addItem(message)
         }
+        menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings", action: #selector(showOptionsWindow), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
-        let update = NSMenuItem(title: "Check for Updates", action: #selector(checkForUpdates), keyEquivalent: "")
-        update.target = self
-        menu.addItem(update)
         // A custom selector instead of terminate(_:), which macOS 26 decorates with an icon.
         let quit = NSMenuItem(title: "Quit", action: #selector(quitApp), keyEquivalent: "")
         quit.target = self
@@ -104,20 +103,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// "Keep Awake" with the checkmark pushed to the right edge by a right-aligned tab stop.
-    private func toggleTitle(awake: Bool) -> NSAttributedString {
+    private func toggleTitle(awake: Bool, tabStop: CGFloat) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.tabStops = [NSTextTab(textAlignment: .right, location: 110)]
+        paragraph.tabStops = [NSTextTab(textAlignment: .right, location: tabStop)]
         return NSAttributedString(
             string: awake ? "Keep Awake\t\u{2713}" : "Keep Awake",
             attributes: [.paragraphStyle: paragraph, .font: NSFont.menuFont(ofSize: 0)])
     }
 
-    @objc private func showOptionsWindow() {
-        settingsWindow.show()
+    private func rightTabStop(for titles: [String]) -> CGFloat {
+        let font = NSFont.menuFont(ofSize: 0)
+        let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 100
+        return ceil(widest) + 28
     }
 
-    @objc private func checkForUpdates() {
-        updater.checkForUpdates()
+    @objc private func showOptionsWindow() {
+        settingsWindow.show()
     }
 
     @objc private func quitApp() {

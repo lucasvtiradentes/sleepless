@@ -29,6 +29,8 @@ final class Updater {
 
     static var isLocalBuild: Bool { parse(version) == nil }
 
+    static var displayVersion: String { isLocalBuild ? "Local build" : version }
+
     private var checking = false
     /// Set once an installer starts, so a second click cannot start another one.
     private var updating = false
@@ -82,28 +84,42 @@ final class Updater {
     /// "v1.2.3" to [1, 2, 3]; nil for "dev" or anything else.
     private static func parse(_ tag: String) -> [Int]? {
         guard tag.hasPrefix("v") else { return nil }
-        let parts = tag.dropFirst().split(separator: ".").map { Int($0) }
-        guard parts.count == 3, parts.allSatisfy({ $0 != nil }) else { return nil }
-        return parts.compactMap { $0 }
+        let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
+        // Digits only: Int() would also accept a sign, such as "+1".
+        guard parts.count == 3,
+            parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) })
+        else { return nil }
+        return parts.compactMap { Int($0) }
     }
 
     /// Runs the installer of that exact tag. The LaunchAgent sets AbandonProcessGroup, so launchd
     /// lets the installer keep running after it stops this app to swap the bundle.
     private func install(_ tag: String) {
         let script = "https://raw.githubusercontent.com/\(Self.repository)/\(tag)/scripts/install.sh"
+        let logsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs")
+        let log = logsDir.appendingPathComponent("dev.lucasvtiradentes.sleepless.update.log")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         // pipefail: a failed download must not look like an empty script that succeeded.
-        process.arguments = ["-c", "set -o pipefail; curl -fsSL '\(script)' | SLEEPLESS_VERSION='\(tag)' /bin/bash"]
-        process.standardOutput = FileHandle.standardOutput
-        process.standardError = FileHandle.standardError
+        process.arguments = ["-c", "set -o pipefail; curl -fsSL \"$SLEEPLESS_INSTALL_SCRIPT\" | /bin/bash"]
+        var environment = ProcessInfo.processInfo.environment
+        environment["SLEEPLESS_INSTALL_SCRIPT"] = script
+        environment["SLEEPLESS_VERSION"] = tag
+        process.environment = environment
         do {
+            try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: log.path, contents: nil)
+            let output = try FileHandle(forWritingTo: log)
+            process.standardOutput = output
+            process.standardError = output
             // Reached only when the installer fails before stopping this app, so the old version keeps running.
             process.terminationHandler = { [weak self] finished in
                 guard finished.terminationStatus != 0 else { return }
                 Task { @MainActor in
                     self?.updating = false
-                    self?.alert("Update failed", "Sleepless \(tag) could not be installed. See the log for details.")
+                    self?.alert(
+                        "Update failed",
+                        "Sleepless \(tag) could not be installed. See \(log.path) for details.")
                 }
             }
             try process.run()
