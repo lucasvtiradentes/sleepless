@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let tabStop = rightTabStop(for: ["Keep Awake", "Open Settings", "Quit"])
+        let tabStop = rightTabStop(for: ["Keep Awake", "Open", "Quit"])
         // Kept short on purpose: the icon and the trailing checkmark already show the state.
         let toggle = NSMenuItem(title: "", action: #selector(toggleAwake), keyEquivalent: "")
         toggle.target = self
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(message)
         }
         menu.addItem(.separator())
-        let settings = NSMenuItem(title: "Open Settings", action: #selector(showOptionsWindow), keyEquivalent: "")
+        let settings = NSMenuItem(title: "Open", action: #selector(showOptionsWindow), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
         // A custom selector instead of terminate(_:), which macOS 26 decorates with an icon.
