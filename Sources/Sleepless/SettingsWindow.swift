@@ -33,6 +33,13 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section("Permissions") {
+                LabeledContent("Sleep control") {
+                    let authorized = FileManager.default.fileExists(atPath: SleepControl.sudoersPath)
+                    Text(authorized ? "Authorized" : "Asked on first use")
+                        .foregroundStyle(authorized ? .green : .secondary)
+                }
+            }
             Section("Updates") {
                 LabeledContent("Version") {
                     Text(Updater.displayVersion)

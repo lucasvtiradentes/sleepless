@@ -30,6 +30,8 @@ package:
 	cp "$$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$(APP)" $(DIST)/stage/
 	printf "%s\n" "$(VERSION)" > $(DIST)/stage/VERSION
 	tar -czf $(DIST)/$(APP)-macos-universal.tar.gz -C $(DIST)/stage $(APP) VERSION
+	scripts/make-app.sh "$(DIST)/stage/$(APP)" "$(VERSION)" $(DIST)/stage
+	scripts/make-dmg.sh "$(DIST)/stage/Sleepless.app" "Sleepless" "$(DIST)/$(APP)-macos-universal.dmg"
 	rm -rf $(DIST)/stage
 	cd $(DIST) && shasum -a 256 $(APP)-macos-universal.tar.gz > $(APP)-macos-universal.tar.gz.sha256
 
