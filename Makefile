@@ -1,12 +1,12 @@
 APP := sleepless
 SWIFT_FORMAT := swift-format
 SWIFT_FORMAT_VERSION := 602.0.0
-SWIFT_FORMAT_PATHS := Package.swift Sources
+SWIFT_FORMAT_PATHS := Package.swift Sources Tests
 DIST := dist
 VERSION ?= dev
 .DEFAULT_GOAL := help
 
-.PHONY: help dev build package clean check check-format check-scripts check-fix hooks install uninstall
+.PHONY: help dev build package clean test check check-format check-scripts check-fix hooks install uninstall
 
 help:
 	@printf "Commands:\n"
@@ -64,3 +64,12 @@ install:
 
 uninstall:
 	scripts/uninstall.sh
+
+test:
+	mkdir -p .build
+	swiftc \
+		Sources/Sleepless/App/Log.swift \
+		Sources/Sleepless/App/Updater.swift \
+		Tests/SleeplessTests/TestRunner.swift \
+		-o .build/$(APP)-tests
+	.build/$(APP)-tests

@@ -82,7 +82,7 @@ final class Updater {
     }
 
     /// "v1.2.3" to [1, 2, 3]; nil for "dev" or anything else.
-    private static func parse(_ tag: String) -> [Int]? {
+    nonisolated static func parse(_ tag: String) -> [Int]? {
         guard tag.hasPrefix("v") else { return nil }
         let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
         // Digits only: Int() would also accept a sign, such as "+1".

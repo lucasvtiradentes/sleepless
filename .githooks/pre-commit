@@ -9,6 +9,7 @@ run_checks() {
   local root="$1"
   cd "$root"
   make check
+  make test
 }
 
 main() {

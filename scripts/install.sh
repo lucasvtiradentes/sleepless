@@ -35,6 +35,7 @@ build_from_source() {
 
   swift build -c release --package-path "$repo_dir"
   cp "$repo_dir/.build/release/$APP_NAME" "$output/$APP_NAME"
+  [ ! -f "$repo_dir/Resources/AppIcon.icns" ] || cp "$repo_dir/Resources/AppIcon.icns" "$output/AppIcon.icns"
   # "dev" tells the app's Check for Updates that this copy updates with make install.
   printf "dev\n" > "$output/VERSION"
 }
@@ -76,9 +77,10 @@ make_bundle() {
   version="$(cat "$source_dir/VERSION")"
   # Info.plist versions have no "v"; the app adds it back to compare with release tags.
   short="${version#v}"
-  mkdir -p "$bundle/Contents/MacOS"
+  mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
   cp "$source_dir/$APP_NAME" "$bundle/Contents/MacOS/$APP_NAME"
   chmod +x "$bundle/Contents/MacOS/$APP_NAME"
+  [ ! -f "$source_dir/AppIcon.icns" ] || cp "$source_dir/AppIcon.icns" "$bundle/Contents/Resources/AppIcon.icns"
   cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -90,6 +92,8 @@ make_bundle() {
   <string>Sleepless</string>
   <key>CFBundleExecutable</key>
   <string>$APP_NAME</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

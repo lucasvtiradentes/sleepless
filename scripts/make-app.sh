@@ -29,6 +29,8 @@ write_info_plist() {
   <string>Sleepless</string>
   <key>CFBundleExecutable</key>
   <string>$APP_NAME</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key>
@@ -53,9 +55,11 @@ main() {
   local binary="$1"
   local version="$2"
   local output="$3"
-  local app contents
+  local script_dir icon app contents
 
   [ -f "$binary" ] || fail "No binary at $binary."
+  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  icon="$script_dir/../Resources/AppIcon.icns"
   app="$output/$APP_BUNDLE"
   contents="$app/Contents"
 
@@ -63,6 +67,7 @@ main() {
   mkdir -p "$contents/MacOS" "$contents/Resources"
   cp "$binary" "$contents/MacOS/$APP_NAME"
   chmod +x "$contents/MacOS/$APP_NAME"
+  [ ! -f "$icon" ] || cp "$icon" "$contents/Resources/AppIcon.icns"
   write_info_plist "$contents/Info.plist" "${version#v}"
   printf "APPL????" > "$contents/PkgInfo"
 }
