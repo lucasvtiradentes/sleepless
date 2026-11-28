@@ -67,6 +67,24 @@ download_release() {
   tar -xzf "$work_dir/$ASSET" -C "$output"
 }
 
+sign_identity() {
+  if [ -n "${SLEEPLESS_SIGN_IDENTITY:-}" ]; then
+    printf "%s\n" "$SLEEPLESS_SIGN_IDENTITY"
+    return
+  fi
+
+  local identities kind hash
+  identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  for kind in "Developer ID Application" "Apple Development"; do
+    hash="$(printf "%s\n" "$identities" | awk -v kind="\"$kind: " 'index($0, kind) { print $2; exit }')"
+    if [ -n "$hash" ]; then
+      printf "%s\n" "$hash"
+      return
+    fi
+  done
+  printf -- "-\n"
+}
+
 # A bundle with a bundle id, instead of a bare binary: macOS 27 only lets menu bar managers such as
 # Hidden Bar keep an icon visible when it belongs to an app with a bundle id in /Applications.
 make_bundle() {
@@ -107,9 +125,14 @@ make_bundle() {
 </dict>
 </plist>
 PLIST
-  # curl does not set the quarantine flag, so Gatekeeper lets an ad hoc signature run without
-  # a paid Developer ID; a browser download would be quarantined and blocked.
-  codesign --force --sign - "$bundle"
+  local identity
+  identity="$(sign_identity)"
+  if [ "$identity" != "-" ]; then
+    printf "Signing with certificate %s.\n" "$identity"
+    codesign --force --deep --sign "$identity" "$bundle" || codesign --force --deep --sign - "$bundle"
+  else
+    codesign --force --deep --sign - "$bundle"
+  fi
 }
 
 install_bundle() {
