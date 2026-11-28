@@ -1,43 +1,5 @@
 import AppKit
 
-enum UpdateChannel: String, CaseIterable, Identifiable {
-    case stable
-    case beta
-
-    static let defaultsKey = "updateChannel"
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .stable: "Stable"
-        case .beta: "Beta"
-        }
-    }
-
-    static var current: UpdateChannel {
-        get { UpdateChannel(rawValue: UserDefaults.standard.string(forKey: defaultsKey) ?? "") ?? .stable }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
-    }
-}
-
-struct SemVer: Comparable, Equatable {
-    let major: Int
-    let minor: Int
-    let patch: Int
-    let beta: Int?
-
-    static func < (lhs: SemVer, rhs: SemVer) -> Bool {
-        if (lhs.major, lhs.minor, lhs.patch) != (rhs.major, rhs.minor, rhs.patch) {
-            return (lhs.major, lhs.minor, lhs.patch) < (rhs.major, rhs.minor, rhs.patch)
-        }
-        switch (lhs.beta, rhs.beta) {
-        case (nil, nil), (nil, .some): return false
-        case (.some, nil): return true
-        case (let a?, let b?): return a < b
-        }
-    }
-}
-
 enum UpdateError: LocalizedError {
     case noRelease
     case badResponse(Int)
@@ -85,10 +47,10 @@ final class Updater {
         Task {
             defer { checking = false }
             do {
-                let latest = try await Self.latestTag(channel: UpdateChannel.current)
+                let latest = try await Self.latestTag()
                 // Only a well-formed tag reaches the installer's shell command below.
                 guard let latestVersion = Self.parse(latest), let current = Self.parse(Self.version),
-                    current < latestVersion
+                    current.lexicographicallyPrecedes(latestVersion)
                 else {
                     alert("You're up to date", "Sleepless \(Self.version) is the latest version.")
                     return
@@ -106,53 +68,28 @@ final class Updater {
         }
     }
 
-    private static func latestTag(channel: UpdateChannel) async throws -> String {
-        let endpoint =
-            channel == .beta
-            ? "https://api.github.com/repos/\(repository)/releases?per_page=20"
-            : "https://api.github.com/repos/\(repository)/releases/latest"
-        var request = URLRequest(url: URL(string: endpoint)!)
+    private static func latestTag() async throws -> String {
+        var request = URLRequest(url: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status != 404 else { throw UpdateError.noRelease }
-        guard status == 200 else { throw UpdateError.badResponse(status) }
-        if channel == .beta {
-            guard let list = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-                throw UpdateError.badResponse(status)
-            }
-            for item in list where (item["draft"] as? Bool) != true {
-                if let tag = item["tag_name"] as? String, parse(tag) != nil { return tag }
-            }
-            throw UpdateError.noRelease
-        }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard status == 200,
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
             let tag = json["tag_name"] as? String
         else { throw UpdateError.badResponse(status) }
         return tag
     }
 
-    /// "v1.2.3" or "v1.2.3-beta.1"; nil for "dev" or anything else.
-    nonisolated static func parse(_ tag: String) -> SemVer? {
+    /// "v1.2.3" to [1, 2, 3]; nil for "dev" or anything else.
+    nonisolated static func parse(_ tag: String) -> [Int]? {
         guard tag.hasPrefix("v") else { return nil }
-        let body = tag.dropFirst()
-        let pieces = body.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
-        let parts = pieces[0].split(separator: ".", omittingEmptySubsequences: false)
+        let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
         // Digits only: Int() would also accept a sign, such as "+1".
         guard parts.count == 3,
-            parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
-            let major = Int(parts[0]), let minor = Int(parts[1]), let patch = Int(parts[2])
+            parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) })
         else { return nil }
-        if pieces.count == 1 {
-            return SemVer(major: major, minor: minor, patch: patch, beta: nil)
-        }
-        let pre = pieces[1]
-        guard pre.hasPrefix("beta.") else { return nil }
-        let num = pre.dropFirst(5)
-        guard !num.isEmpty, num.allSatisfy(\.isASCII), num.allSatisfy(\.isNumber), let beta = Int(num) else {
-            return nil
-        }
-        return SemVer(major: major, minor: minor, patch: patch, beta: beta)
+        return parts.compactMap { Int($0) }
     }
 
     /// Runs the installer of that exact tag. The LaunchAgent sets AbandonProcessGroup, so launchd

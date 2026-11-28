@@ -69,7 +69,6 @@ struct SettingsView: View {
     @AppStorage(AppSettings.muteKey) private var mute = true
     @AppStorage(AppSettings.lockKey) private var lock = true
     @AppStorage(AppSettings.minimumBatteryKey) private var minimumBattery = AppSettings.defaultMinimumBattery
-    @AppStorage(UpdateChannel.defaultsKey) private var updateChannel = UpdateChannel.stable.rawValue
     @State private var openAtLogin = LoginItem.isEnabled
 
     private var sleepAuthorized: Bool {
@@ -147,22 +146,6 @@ struct SettingsView: View {
 
             sectionTitle("Updates")
                 .padding(.top, 4)
-            HStack(spacing: 8) {
-                Text("Channel")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                Spacer(minLength: 4)
-                Picker("Channel", selection: $updateChannel) {
-                    ForEach(UpdateChannel.allCases) { channel in
-                        Text(channel.title).tag(channel.rawValue)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 130)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Version")

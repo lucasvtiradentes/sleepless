@@ -17,20 +17,12 @@ struct TestSuite {
     private(set) var failures = 0
 
     mutating func testVersionParsing() {
-        let stable = Updater.parse("v0.1.0")
-        let beta1 = Updater.parse("v0.1.0-beta.1")
-        let beta2 = Updater.parse("v0.1.0-beta.2")
-        expect(stable == SemVer(major: 0, minor: 1, patch: 0, beta: nil))
-        expect(beta1 == SemVer(major: 0, minor: 1, patch: 0, beta: 1))
-        expect(beta1! < beta2!)
-        expect(beta2! < stable!)
-        expect(!(stable! < beta1!))
-        expect(Updater.parse("v1.12.3") == SemVer(major: 1, minor: 12, patch: 3, beta: nil))
+        expect(Updater.parse("v0.1.0") == [0, 1, 0])
+        expect(Updater.parse("v1.12.3") == [1, 12, 3])
         expect(Updater.parse("dev") == nil)
         expect(Updater.parse("1.2.3") == nil)
         expect(Updater.parse("v+1.2.3") == nil)
         expect(Updater.parse("v1.2") == nil)
-        expect(Updater.parse("v1.2.3-alpha.1") == nil)
         expect(Updater.parse("") == nil)
     }
 
