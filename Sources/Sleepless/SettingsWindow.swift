@@ -2,10 +2,6 @@ import AppKit
 import SwiftUI
 
 private final class SettingsPanel: NSPanel {
-    private var dragOrigin: NSPoint?
-    private var dragMouseStart: NSPoint?
-    private var isDraggingWindow = false
-
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
@@ -19,7 +15,7 @@ private final class SettingsPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        isMovableByWindowBackground = true
+        isMovableByWindowBackground = false
         isReleasedWhenClosed = false
     }
 
@@ -27,38 +23,41 @@ private final class SettingsPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 
     override func sendEvent(_ event: NSEvent) {
-        switch event.type {
-        case .leftMouseDown:
-            dragOrigin = frame.origin
-            dragMouseStart = NSEvent.mouseLocation
-            isDraggingWindow = false
+        guard event.type == .leftMouseDown else {
             super.sendEvent(event)
+            return
+        }
 
-        case .leftMouseDragged:
-            if let origin = dragOrigin, let start = dragMouseStart {
+        let startOrigin = frame.origin
+        let startMouse = NSEvent.mouseLocation
+        var dragged = false
+
+        while let next = NSApp.nextEvent(
+            matching: [.leftMouseDragged, .leftMouseUp],
+            until: .distantFuture,
+            inMode: .eventTracking,
+            dequeue: true
+        ) {
+            switch next.type {
+            case .leftMouseDragged:
                 let current = NSEvent.mouseLocation
-                let dx = current.x - start.x
-                let dy = current.y - start.y
-                if !isDraggingWindow, hypot(dx, dy) >= 4 {
-                    isDraggingWindow = true
+                let dx = current.x - startMouse.x
+                let dy = current.y - startMouse.y
+                if !dragged, hypot(dx, dy) >= 4 {
+                    dragged = true
                 }
-                if isDraggingWindow {
-                    setFrameOrigin(NSPoint(x: origin.x + dx, y: origin.y + dy))
-                    return
+                if dragged {
+                    setFrameOrigin(NSPoint(x: startOrigin.x + dx, y: startOrigin.y + dy))
                 }
+            case .leftMouseUp:
+                if !dragged {
+                    super.sendEvent(event)
+                    super.sendEvent(next)
+                }
+                return
+            default:
+                break
             }
-            super.sendEvent(event)
-
-        case .leftMouseUp:
-            let wasDragging = isDraggingWindow
-            dragOrigin = nil
-            dragMouseStart = nil
-            isDraggingWindow = false
-            if wasDragging { return }
-            super.sendEvent(event)
-
-        default:
-            super.sendEvent(event)
         }
     }
 }
