@@ -4,19 +4,18 @@ import Foundation
 enum AppSettings {
     static let wantsAwakeKey = "wantsAwake"
     static let displayOffKey = "lidClosedDisplayOff"
-    static let muteKey = "lidClosedMute"
+    static let setVolumeKey = "lidClosedSetVolume"
+    static let volumeKey = "lidClosedVolume"
     static let lockKey = "lidClosedLock"
-    static let minimumBatteryKey = "minimumBatteryPercent"
 
-    static let batteryRange = 5...50
-    static let defaultMinimumBattery = 15
+    static let volumeRange = 0...100
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             displayOffKey: true,
-            muteKey: true,
+            setVolumeKey: true,
+            volumeKey: 0,
             lockKey: true,
-            minimumBatteryKey: defaultMinimumBattery,
         ])
     }
 
@@ -27,11 +26,12 @@ enum AppSettings {
     }
 
     static var displayOff: Bool { UserDefaults.standard.bool(forKey: displayOffKey) }
-    static var mute: Bool { UserDefaults.standard.bool(forKey: muteKey) }
+    static var setVolume: Bool { UserDefaults.standard.bool(forKey: setVolumeKey) }
     static var lock: Bool { UserDefaults.standard.bool(forKey: lockKey) }
 
-    static var minimumBattery: Int {
-        let value = UserDefaults.standard.integer(forKey: minimumBatteryKey)
-        return min(max(value, batteryRange.lowerBound), batteryRange.upperBound)
+    /// Output volume, in percent, while the lid is closed; 0 mutes.
+    static var volume: Int {
+        let value = UserDefaults.standard.integer(forKey: volumeKey)
+        return min(max(value, volumeRange.lowerBound), volumeRange.upperBound)
     }
 }

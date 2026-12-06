@@ -16,7 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lidMonitor: LidMonitor?
     private let lidActions = LidActions()
     private let updater = Updater()
-    private lazy var settingsWindow = SettingsWindow(updater: updater)
+    private lazy var settingsWindow = SettingsWindow(updater: updater) { [weak self] in
+        self?.sleepControlChanged()
+    }
 
     private var wantsAwake: Bool {
         get { AppSettings.wantsAwake }
@@ -41,11 +43,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let timer = Timer(timeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.enforce() }
         }
-        // Common modes keep the battery and heat checks running while a modal alert is open.
+        // Common modes keep the heat check running while a modal alert is open.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
 
-        // Only transitions act, so a restart with the lid already closed does not lock or mute.
+        // Only transitions act, so a restart with the lid already closed does not lock or change the volume.
         lidMonitor = LidMonitor { [weak self] closed in self?.lidChanged(closed) }
 
         if wantsAwake { apply(true) }
@@ -58,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.write("restarting for an update, keeping the Mac awake")
             return
         }
-        // Never leave the Mac unable to sleep once nothing is watching battery and heat.
+        // Never leave the Mac unable to sleep once nothing is watching the heat.
         if SleepControl.isSleepDisabled() { try? SleepControl.setSleepDisabled(false) }
         Log.write("quit, lid sleep restored")
     }
@@ -115,6 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let font = NSFont.menuFont(ofSize: 0)
         let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 100
         return ceil(widest) + 28
+    }
+
+    /// Revoking the permission also turns lid sleep back on, so the saved choice must follow.
+    private func sleepControlChanged() {
+        if !SleepControl.isAuthorized { wantsAwake = false }
+        refreshIcon()
     }
 
     @objc private func showOptionsWindow() {

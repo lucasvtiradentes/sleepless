@@ -42,8 +42,8 @@ I wanted to use my MacBook like a Mac mini: close the lid, connect to it from an
 ## ⭐ Features
 
 - Keeps the Mac awake with the lid closed, on battery or plugged in, with no external display.
-- When the lid closes, turns off the display, mutes the sound and locks the Mac.
-- Turns itself off on low battery or critical heat.
+- When the lid closes, turns off the display, sets the volume (muted by default) and locks the Mac, then restores the volume when it opens.
+- Turns itself off on critical heat.
 - Opens at login and turns Keep Awake back on after a restart; switch it off in Settings.
 
 ## 🚀 Quick Start

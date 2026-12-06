@@ -35,13 +35,30 @@ enum SleepControl {
         let result = runSudoPmset(disabled)
         if result.status == 0 { return }
         // Only turning on may prompt: the safety path runs from a timer, maybe with the lid closed,
-        // where a blocking password dialog would stop every later battery and heat check.
-        guard disabled, !FileManager.default.fileExists(atPath: sudoersPath) else {
+        // where a blocking password dialog would stop every later heat check.
+        guard disabled, !isAuthorized else {
             throw SleepControlError.pmsetFailed(result.output)
         }
         try installSudoersRule()
         let retry = runSudoPmset(disabled)
         guard retry.status == 0 else { throw SleepControlError.pmsetFailed(retry.output) }
+    }
+
+    static var isAuthorized: Bool { FileManager.default.fileExists(atPath: sudoersPath) }
+
+    /// Installs the sudoers rule from Settings, before the first Keep Awake needs it.
+    static func authorize() throws {
+        guard !isAuthorized else { return }
+        try installSudoersRule()
+    }
+
+    /// Removes the sudoers rule, first letting the Mac sleep again, since without the rule this app
+    /// could no longer turn lid sleep back on.
+    static func revoke() throws {
+        guard isAuthorized else { return }
+        try runAsAdmin(
+            "\(pmsetPath) -a disablesleep 0; /bin/rm -f \(shellQuote(sudoersPath))",
+            prompt: "Sleepless needs your password to remove its sleep control permission.")
     }
 
     private static func runSudoPmset(_ disabled: Bool) -> (status: Int32, output: String) {
@@ -84,9 +101,14 @@ enum SleepControl {
             "/usr/bin/install -m 0440 -o root -g wheel \(shellQuote(draft.path)) \(shellQuote(staged)) && "
             + "/usr/sbin/visudo -cf \(shellQuote(staged)) && /bin/mv -f \(shellQuote(staged)) \(shellQuote(sudoersPath)) "
             + "|| { /bin/rm -f \(shellQuote(staged)); exit 1; }"
+        try runAsAdmin(
+            command, prompt: "Sleepless needs your password once to keep the Mac awake with the lid closed.")
+    }
+
+    private static func runAsAdmin(_ command: String, prompt: String) throws {
         let source =
             "do shell script \(appleScriptQuote(command)) with administrator privileges "
-            + "with prompt \"Sleepless needs your password once to keep the Mac awake with the lid closed.\""
+            + "with prompt \(appleScriptQuote(prompt))"
         var errorInfo: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&errorInfo)
         guard let errorInfo else { return }

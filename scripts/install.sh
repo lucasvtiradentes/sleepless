@@ -168,7 +168,7 @@ write_launch_agent() {
   local log_dir="$HOME/Library/Logs"
 
   mkdir -p "$(dirname "$plist_path")" "$log_dir"
-  # KeepAlive restarts it only after a crash, so the battery and heat checks keep running,
+  # KeepAlive restarts it only after a crash, so the heat check keeps running,
   # while Quit from the menu stays quit.
   cat > "$plist_path" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -230,7 +230,7 @@ migrate_settings() {
   defaults delete "$APP_NAME"
 }
 
-# If the new app cannot start, nothing watches battery and heat, so let the Mac sleep again.
+# If the new app cannot start, nothing watches the heat, so let the Mac sleep again.
 restore_lid_sleep() {
   local handoff_marker="$1"
 
