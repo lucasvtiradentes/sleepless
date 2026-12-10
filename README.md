@@ -42,9 +42,10 @@ I wanted to use my MacBook like a Mac mini: close the lid, connect to it from an
 ## ⭐ Features
 
 - Keeps the Mac awake with the lid closed, on battery or plugged in, with no external display.
-- When the lid closes, turns off the display, sets the volume (muted by default) and locks the Mac, then restores the volume when it opens.
-- Turns itself off on critical heat.
-- Opens at login and turns Keep Awake back on after a restart; switch it off in Settings.
+- When the lid closes, turns off the display, locks the Mac and sets the volume (muted by default, or left unchanged), then restores the volume when it opens.
+- Pauses on low battery (15% by default, 0% never pauses) and turns back on once charged or plugged in.
+- Turns off for good at critical heat.
+- Opens at login and turns Keep Awake back on after a restart.
 
 ## 🚀 Quick Start
 
@@ -55,7 +56,7 @@ I wanted to use my MacBook like a Mac mini: close the lid, connect to it from an
    ```
 
 2. Click the moon in the menu bar and choose Keep Awake; type your password once.
-3. Optionally, adjust what happens on lid close in Settings.
+3. Optionally, choose Open to adjust the battery limit and what happens on lid close.
 4. Close the lid: the Mac keeps running.
 
 <div align="center">
@@ -83,7 +84,7 @@ I wanted to use my MacBook like a Mac mini: close the lid, connect to it from an
 
 <div align="left">
 
-Choose Check for Updates in the menu, or run the install command again. Both keep the Mac awake while Sleepless restarts.
+Click Check for Updates in Settings, or run the install command again. Both keep the Mac awake while Sleepless restarts.
 
 </div>
 
@@ -186,7 +187,7 @@ make uninstall  # stop and remove it
 make package    # universal release archive in dist/
 ```
 
-A copy built with `make install` is a local build: Check for Updates tells you to pull and run `make install` again, while installs from a release update from GitHub.
+A copy built with `make install` is a local build: Check for Updates is disabled, so pull and run `make install` again. Installs from a release update from GitHub.
 
 Releases come from the manual Release workflow in GitHub Actions: pick patch, minor or major, and it tags, builds and publishes the release with a changelog.
 
