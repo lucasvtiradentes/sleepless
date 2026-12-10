@@ -70,7 +70,7 @@ The iPhone first shows a macOS login window, even when the Mac is open and unloc
 | Cannot connect at all              | Turn on Tailscale on the iPhone; check that the Mac is awake and the menu bar shows a cup |
 | Login window every time            | Expected with the VNC password; type your macOS user and password                         |
 | Black screen at first              | Sleepless turned the display off; tap or move the pointer to wake it                      |
-| Mac fell asleep                    | Sleepless turns off at critical heat, or the battery ran out; plug it in                  |
+| Mac fell asleep                    | Sleepless turns off at critical heat or below the battery limit in Settings; plug it in   |
 
 To check the Mac side from a terminal:
 

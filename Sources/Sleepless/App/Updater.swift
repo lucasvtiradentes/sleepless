@@ -36,13 +36,8 @@ final class Updater {
     private var updating = false
 
     func checkForUpdates() {
-        guard !Self.isLocalBuild else {
-            alert(
-                "Local build",
-                "This copy was built from source. To update, pull the repository and run make install.")
-            return
-        }
-        guard !checking, !updating else { return }
+        // Settings disables the button for a build from source, which updates with make install.
+        guard !Self.isLocalBuild, !checking, !updating else { return }
         checking = true
         Task {
             defer { checking = false }
