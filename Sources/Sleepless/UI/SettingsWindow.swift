@@ -65,16 +65,21 @@ private final class SettingsPanel: NSPanel {
 
 struct SettingsView: View {
     let updater: Updater
+    let setKeepAwake: (Bool) -> Void
     let onSleepControlChanged: () -> Void
     let onClose: () -> Void
     @AppStorage(AppSettings.displayOffKey) private var displayOff = true
     @AppStorage(AppSettings.setVolumeKey) private var setVolume = true
     @AppStorage(AppSettings.volumeKey) private var volume = 0
     @AppStorage(AppSettings.lockKey) private var lock = true
+    @AppStorage(AppSettings.minimumBatteryKey) private var minimumBattery = 15
+    // The user's choice, like the menu, so a paused session can still be switched off.
+    @State private var keepAwake = AppSettings.wantsAwake
     @State private var openAtLogin = LoginItem.isEnabled
     @State private var sleepAuthorized = SleepControl.isAuthorized
 
-    // The first Keep Awake can install the rule while the panel is hidden, and macOS sends no event.
+    // The menu, the safety timer and the first Keep Awake change state while the panel is open or
+    // hidden, and macOS sends no event for any of them.
     private let poll = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -97,6 +102,14 @@ struct SettingsView: View {
             Divider()
 
             sectionTitle("General")
+            toggleRow(
+                "Keep awake",
+                isOn: Binding(
+                    get: { keepAwake },
+                    set: { awake in
+                        setKeepAwake(awake)
+                        refresh()
+                    }))
             toggleRow("Open at login", isOn: $openAtLogin)
                 .onChange(of: openAtLogin) { _, enabled in
                     // A failed change flips the switch back to launchd's real state; that flip
@@ -104,39 +117,29 @@ struct SettingsView: View {
                     guard enabled != LoginItem.isEnabled else { return }
                     if !LoginItem.setEnabled(enabled) { openAtLogin = LoginItem.isEnabled }
                 }
+            sliderRow(
+                "Pause on low battery", percent: $minimumBattery,
+                valueText: minimumBattery == 0 ? "Off" : "\(minimumBattery)%",
+                icons: ("battery.0percent", "battery.100percent"))
 
             sectionTitle("When the lid closes")
                 .padding(.top, 4)
             toggleRow("Turn off the display", isOn: $displayOff)
-            volumeRow
             toggleRow("Lock the Mac", isOn: $lock)
+            sliderRow(
+                "Set volume", isOn: $setVolume, percent: $volume,
+                valueText: !setVolume ? "Unchanged" : volume == 0 ? "Muted" : "\(volume)%",
+                icons: ("speaker.slash.fill", "speaker.wave.3.fill"))
 
             sectionTitle("Permissions")
                 .padding(.top, 4)
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Sleep control")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    Text("Lets pmset run without a password")
-                        .font(.system(size: 10, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Text(sleepAuthorized ? "Granted" : "Not granted")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(sleepAuthorized ? .green : .orange)
-                Toggle("Sleep control", isOn: Binding(get: { sleepAuthorized }, set: setSleepControl))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-            }
-            .rowCard(height: 46)
+            // The switch shows whether the sudoers rule exists and moves only when the rule changes.
+            toggleRow("Sleep control", isOn: Binding(get: { sleepAuthorized }, set: setSleepControl))
 
             sectionTitle("Updates")
                 .padding(.top, 4)
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("Version")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                     Text(Updater.displayVersion)
@@ -148,8 +151,10 @@ struct SettingsView: View {
                     updater.checkForUpdates()
                 }
                 .controlSize(.small)
+                .disabled(Updater.isLocalBuild)
+                .help(Updater.isLocalBuild ? "Built from source: pull and run make install to update" : "")
             }
-            .rowCard(height: 46)
+            .rowCard(height: 36)
         }
         .padding(16)
         .frame(width: 360)
@@ -161,56 +166,72 @@ struct SettingsView: View {
         )
         .onAppear {
             openAtLogin = LoginItem.isEnabled
-            sleepAuthorized = SleepControl.isAuthorized
+            refresh()
         }
-        .onReceive(poll) { _ in sleepAuthorized = SleepControl.isAuthorized }
+        .onReceive(poll) { _ in refresh() }
     }
 
-    /// The slider stays visible and only dims when off, so the panel never changes height.
-    private var volumeRow: some View {
-        VStack(spacing: 6) {
+    private func refresh() {
+        keepAwake = AppSettings.wantsAwake
+        sleepAuthorized = SleepControl.isAuthorized
+    }
+
+    /// A 0-100% slider with an optional switch. The slider stays visible and only dims when the
+    /// switch is off, so the panel never changes height.
+    private func sliderRow(
+        _ title: String, isOn: Binding<Bool>? = nil, percent: Binding<Int>, valueText: String,
+        icons: (low: String, high: String)
+    ) -> some View {
+        let range = AppSettings.percentRange
+        let enabled = isOn?.wrappedValue ?? true
+        return VStack(spacing: 6) {
             HStack(spacing: 10) {
-                Text("Set volume")
+                Text(title)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                 Spacer(minLength: 4)
-                Text(volume == 0 ? "Muted" : "\(volume)%")
+                Text(valueText)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Toggle("Set volume", isOn: $setVolume)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                if let isOn {
+                    Toggle(title, isOn: isOn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
             }
+            // The switch's height, so rows with and without one match.
+            .frame(minHeight: 20)
             HStack(spacing: 8) {
-                Image(systemName: "speaker.slash.fill")
+                Image(systemName: icons.low)
                 // No step: on macOS a stepped Slider draws a tick mark per step.
                 Slider(
-                    value: Binding(get: { Double(volume) }, set: { volume = Int(($0 / 5).rounded()) * 5 }),
-                    in: Double(AppSettings.volumeRange.lowerBound)...Double(AppSettings.volumeRange.upperBound)
+                    value: Binding(
+                        get: { Double(percent.wrappedValue) },
+                        set: { percent.wrappedValue = Int(($0 / 5).rounded()) * 5 }),
+                    in: Double(range.lowerBound)...Double(range.upperBound)
                 )
                 .controlSize(.small)
-                Image(systemName: "speaker.wave.3.fill")
+                Image(systemName: icons.high)
             }
             .font(.system(size: 10))
             .foregroundStyle(.secondary)
-            .disabled(!setVolume)
-            .opacity(setVolume ? 1 : 0.4)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.4)
         }
         .padding(.vertical, 9)
         .rowCard(height: nil)
     }
 
-    /// The switch shows whether the sudoers rule exists; flipping it asks for the admin password
-    /// and moves only when the rule itself changes.
+    /// Flipping the switch asks for the admin password.
     private func setSleepControl(_ enabled: Bool) {
         do {
             if enabled { try SleepControl.authorize() } else { try SleepControl.revoke() }
         } catch {
             Log.write("sleep control change failed: \(error.localizedDescription)")
         }
-        sleepAuthorized = SleepControl.isAuthorized
         onSleepControlChanged()
+        refresh()
     }
 
     private func sectionTitle(_ text: String) -> some View {
@@ -247,19 +268,25 @@ extension View {
 @MainActor
 final class SettingsWindow {
     private let updater: Updater
+    private let setKeepAwake: (Bool) -> Void
     private let onSleepControlChanged: () -> Void
     private var panel: NSPanel?
 
-    init(updater: Updater, onSleepControlChanged: @escaping () -> Void) {
+    init(
+        updater: Updater, setKeepAwake: @escaping (Bool) -> Void, onSleepControlChanged: @escaping () -> Void
+    ) {
         self.updater = updater
+        self.setKeepAwake = setKeepAwake
         self.onSleepControlChanged = onSleepControlChanged
     }
 
     func show() {
         if panel == nil {
             let panel = SettingsPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 470))
-            let view = SettingsView(updater: updater, onSleepControlChanged: onSleepControlChanged) {
-                [weak panel] in
+            let view = SettingsView(
+                updater: updater, setKeepAwake: setKeepAwake,
+                onSleepControlChanged: onSleepControlChanged
+            ) { [weak panel] in
                 panel?.close()
             }
             let hosting = NSHostingView(rootView: view)

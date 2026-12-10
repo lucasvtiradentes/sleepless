@@ -16,9 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lidMonitor: LidMonitor?
     private let lidActions = LidActions()
     private let updater = Updater()
-    private lazy var settingsWindow = SettingsWindow(updater: updater) { [weak self] in
-        self?.sleepControlChanged()
-    }
+    private lazy var settingsWindow = SettingsWindow(
+        updater: updater,
+        setKeepAwake: { [weak self] awake in self?.setAwake(awake) },
+        onSleepControlChanged: { [weak self] in self?.sleepControlChanged() }
+    )
 
     private var wantsAwake: Bool {
         get { AppSettings.wantsAwake }
@@ -87,7 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Kept short on purpose: the icon and the trailing checkmark already show the state.
         let toggle = NSMenuItem(title: "", action: #selector(toggleAwake), keyEquivalent: "")
         toggle.target = self
-        toggle.attributedTitle = toggleTitle(awake: SleepControl.isSleepDisabled(), tabStop: tabStop)
+        // The user's choice, so a session that a low battery paused still shows as on, next to why.
+        toggle.attributedTitle = toggleTitle(awake: wantsAwake, tabStop: tabStop)
         menu.addItem(toggle)
         if let lastMessage {
             let message = NSMenuItem(title: lastMessage, action: nil, keyEquivalent: "")
@@ -134,9 +137,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleAwake() {
-        let next = !SleepControl.isSleepDisabled()
-        wantsAwake = next
-        apply(next)
+        setAwake(!wantsAwake)
+    }
+
+    /// The one path for the menu and the Settings panel, so both run the same safety check.
+    private func setAwake(_ awake: Bool) {
+        wantsAwake = awake
+        apply(awake)
     }
 
     // ProcessInfo posts this on an arbitrary thread, so hop to the main actor.
@@ -146,8 +153,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func apply(_ awake: Bool) {
         if awake, let reason = SafetyGuard.stopReason() {
-            wantsAwake = false
-            lastMessage = "Not turned on: \(reason)"
+            if reason.resumes {
+                // A low battery keeps the choice, so enforce() turns it on once the battery recovers.
+                // That timer never prompts, so install the rule now, while the user is here.
+                do {
+                    try SleepControl.authorize()
+                    lastMessage = "Paused: \(reason)"
+                } catch {
+                    wantsAwake = false
+                    lastMessage = error.localizedDescription
+                }
+            } else {
+                wantsAwake = false
+                lastMessage = "Not turned on: \(reason)"
+            }
             refreshIcon()
             return
         }
@@ -161,17 +180,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshIcon()
     }
 
-    /// Runs on a timer and on heat changes: ends the session when it is no longer safe.
+    /// Runs on a timer and on heat changes: ends the session when it is no longer safe, and brings
+    /// back one that a low battery paused once it is safe again.
     private func enforce() {
-        if SleepControl.isSleepDisabled(), let reason = SafetyGuard.stopReason() {
-            wantsAwake = false
+        let reason = SafetyGuard.stopReason()
+        // Heat ends the session even while a low battery has it paused.
+        if let reason, !reason.resumes { wantsAwake = false }
+        if SleepControl.isSleepDisabled(), let reason {
             do {
                 try SleepControl.setSleepDisabled(false)
-                lastMessage = "Turned off: \(reason)"
-                Log.write("turned off: \(reason)")
+                lastMessage = "\(reason.resumes ? "Paused" : "Turned off"): \(reason)"
+                Log.write("\(reason.resumes ? "paused" : "turned off"): \(reason)")
             } catch {
                 lastMessage = "Could not turn off (\(reason)): \(error.localizedDescription)"
             }
+        } else if reason == nil, wantsAwake, !SleepControl.isSleepDisabled(), SleepControl.isAuthorized {
+            // isAuthorized keeps this timer path from ever raising the password prompt.
+            apply(true)
+            if SleepControl.isSleepDisabled() { Log.write("resumed") }
         }
         refreshIcon()
     }

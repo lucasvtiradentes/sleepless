@@ -7,8 +7,9 @@ enum AppSettings {
     static let setVolumeKey = "lidClosedSetVolume"
     static let volumeKey = "lidClosedVolume"
     static let lockKey = "lidClosedLock"
+    static let minimumBatteryKey = "minimumBatteryPercent"
 
-    static let volumeRange = 0...100
+    static let percentRange = 0...100
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -16,6 +17,7 @@ enum AppSettings {
             setVolumeKey: true,
             volumeKey: 0,
             lockKey: true,
+            minimumBatteryKey: 15,
         ])
     }
 
@@ -31,7 +33,15 @@ enum AppSettings {
 
     /// Output volume, in percent, while the lid is closed; 0 mutes.
     static var volume: Int {
-        let value = UserDefaults.standard.integer(forKey: volumeKey)
-        return min(max(value, volumeRange.lowerBound), volumeRange.upperBound)
+        percent(forKey: volumeKey)
+    }
+
+    /// Battery level, in percent, below which Keep Awake pauses while unplugged; 0 never pauses.
+    static var minimumBattery: Int {
+        percent(forKey: minimumBatteryKey)
+    }
+
+    private static func percent(forKey key: String) -> Int {
+        min(max(UserDefaults.standard.integer(forKey: key), percentRange.lowerBound), percentRange.upperBound)
     }
 }
